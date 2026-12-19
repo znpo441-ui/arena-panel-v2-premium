@@ -1,4 +1,3 @@
-
 [app]
 
 title = ARENA PANEL V2 PREMIUM
@@ -15,12 +14,14 @@ requirements = python3,kivy
 orientation = portrait
 fullscreen = 0
 
-[buildozer]
-
-log_level = 2
-warn_on_root = 1
-
 android.api = 35
 android.minapi = 23
 android.archs = arm64-v8a, armeabi-v7a
 android.accept_sdk_license = True
+android.sdk_path = /usr/local/lib/android/sdk
+android.skip_update = True
+
+[buildozer]
+
+log_level = 2
+warn_on_root = 1
