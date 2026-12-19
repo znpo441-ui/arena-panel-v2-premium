@@ -1,3 +1,4 @@
+
 name: Build ARENA PANEL APK
 
 on:
@@ -5,6 +6,10 @@ on:
   push:
     branches:
       - main
+      - master
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -14,43 +19,40 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Python
+      - name: Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Install Android packages
-        run: |
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
-
-          mkdir -p "$ANDROID_HOME/tools/bin"
-          ln -sf "$(command -v sdkmanager)" \
-            "$ANDROID_HOME/tools/bin/sdkmanager"
 
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            git zip unzip autoconf libtool pkg-config \
-            zlib1g-dev libncurses5-dev libncursesw5-dev \
-            cmake libffi-dev libssl-dev build-essential
+            git zip unzip \
+            build-essential \
+            autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev \
+            libncursesw5-dev libffi-dev \
+            libltdl-dev cmake libssl-dev
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-33" "build-tools;33.0.2" "ndk;25.2.9519653"
+          yes | sdkmanager --licenses
 
       - name: Install Buildozer
         run: |
-          pip install --user buildozer cython==0.29.36
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          python -m pip install --upgrade pip
+          python -m pip install buildozer cython==0.29.34
 
       - name: Build APK
         run: |
@@ -62,3 +64,4 @@ jobs:
           name: ARENA-PANEL-APK
           path: bin/*.apk
           if-no-files-found: error
+          
