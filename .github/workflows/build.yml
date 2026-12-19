@@ -28,7 +28,6 @@ jobs:
 
       # 2. Java 17
       - name: Setup Java
-      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -247,13 +246,10 @@ jobs:
 
           recipe = Path(sys.argv[1])
           content = recipe.read_text()
-          marker = "    configure_args = [
-"
+          marker = "    configure_args = [\n"
           option = (
-              "        '--without-remote-debug',
-"
-              "        'py_cv_module__remote_debugging=n/a',
-"
+              "        '--without-remote-debug',\n"
+              "        'py_cv_module__remote_debugging=n/a',\n"
           )
 
           if content.count(marker) != 1:
@@ -274,8 +270,7 @@ jobs:
         run: |
           set -eux
 
-          printf 'pip==25.3
-' > "$RUNNER_TEMP/pip-constraints.txt"
+          printf 'pip==25.3\n' > "$RUNNER_TEMP/pip-constraints.txt"
           echo "PIP_CONSTRAINT=$RUNNER_TEMP/pip-constraints.txt" >> "$GITHUB_ENV"
 
           cat "$RUNNER_TEMP/pip-constraints.txt"
