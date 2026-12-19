@@ -1,123 +1,141 @@
 
-name: Build ARENA PANEL Android APK
+name: Build ARENA PANEL APK
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
+      - master
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build ARENA PANEL APK
+    name: Build ARENA PANEL Android APK
     runs-on: ubuntu-22.04
     timeout-minutes: 180
 
     env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: ${{ github.workspace }}/android-sdk
+      ANDROID_SDK_ROOT: ${{ github.workspace }}/android-sdk
 
     steps:
-      # 1. دریافت سورس پروژه
+
+      # 1. Checkout project
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. نصب Java
-      - name: Set up Java 17
-        uses: actions/setup-java@v5
+      # 2. Java 17
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
-      # 3. نصب Python
-      - name: Set up Python 3.11
+      # 3. Python 3.11
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: '3.11'
 
-      # 4. نصب وابستگی‌های Ubuntu
+      # 4. Linux dependencies
       - name: Install system dependencies
         run: |
+          set -eux
+
           sudo apt-get update
 
           sudo apt-get install -y \
             git \
-            zip \
-            unzip \
             wget \
             curl \
+            zip \
+            unzip \
             build-essential \
             autoconf \
             automake \
+            autopoint \
+            gettext \
             libtool \
             pkg-config \
-            cmake \
             zlib1g-dev \
             libncurses5-dev \
             libncursesw5-dev \
+            libtinfo5 \
             libffi-dev \
             libltdl-dev \
+            cmake \
             libssl-dev \
             libsqlite3-dev \
             libbz2-dev
 
-      # 5. نصب مستقیم Android Command-line Tools از گوگل
-      - name: Install Android Command-line Tools
+      # 5. Install Android command-line tools
+      - name: Install Android Command Line Tools
         run: |
-          set -e
+          set -eux
 
-          SDK_ROOT="$ANDROID_HOME"
-
-          mkdir -p "$SDK_ROOT/cmdline-tools"
-          mkdir -p "$SDK_ROOT/platform-tools"
-          mkdir -p "$SDK_ROOT/licenses"
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          mkdir -p "$ANDROID_HOME/platform-tools"
+          mkdir -p "$ANDROID_HOME/licenses"
 
           cd "$RUNNER_TEMP"
 
           wget -q \
-            https://dl.google.com/android/repository/commandlinetools-linux-12266719_latest.zip \
-            -O android-command-line-tools.zip
+            "https://dl.google.com/android/repository/commandlinetools-linux-12266719_latest.zip" \
+            -O commandlinetools.zip
 
-          mkdir -p "$SDK_ROOT/cmdline-tools/latest"
+          mkdir -p "$RUNNER_TEMP/android-cli"
 
-          unzip -q android-command-line-tools.zip \
-            -d "$SDK_ROOT/cmdline-tools/latest"
+          unzip -q \
+            commandlinetools.zip \
+            -d "$RUNNER_TEMP/android-cli"
 
-          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          test -d "$RUNNER_TEMP/android-cli/cmdline-tools"
 
-          if [ ! -f "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager was not installed."
-            exit 1
-          fi
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
 
-          chmod +x "$SDKMANAGER"
-
-          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-
-          "$SDKMANAGER" --version
-
-      # 6. پذیرش مجوزهای Android SDK
-      - name: Accept Android SDK licenses
-        run: |
-          set -e
-
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
-
-      # 7. نصب نسخه‌های مورد نیاز Android SDK و NDK
-      - name: Install Android SDK packages
-        run: |
-          set -e
+          mv \
+            "$RUNNER_TEMP/android-cli/cmdline-tools" \
+            "$ANDROID_HOME/cmdline-tools/latest"
 
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 
-          "$SDKMANAGER" --install \
+          test -f "$SDKMANAGER"
+
+          chmod +x "$ANDROID_HOME/cmdline-tools/latest/bin/"*
+
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+          "$SDKMANAGER" --version
+
+      # 6. Accept SDK licenses
+      - name: Accept Android SDK licenses
+        run: |
+          set -eux
+
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          yes | "$SDKMANAGER" \
+            --sdk_root="$ANDROID_HOME" \
+            --licenses
+
+          echo "ANDROID SDK LICENSES ACCEPTED"
+
+      # 7. Install SDK, Build Tools and NDK
+      - name: Install Android SDK packages
+        run: |
+          set -eux
+
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          "$SDKMANAGER" \
+            --sdk_root="$ANDROID_HOME" \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
@@ -126,111 +144,152 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
-      # 8. ساخت مسیر سازگاری برای Buildozer
-      - name: Configure SDK compatibility paths
+      # 8. Legacy SDK manager compatibility
+      - name: Configure Buildozer SDK compatibility
         run: |
-          set -e
+          set -eux
 
-          SDK_ROOT="$ANDROID_HOME"
-          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          mkdir -p "$ANDROID_HOME/tools/bin"
 
-          mkdir -p "$SDK_ROOT/tools/bin"
+          ln -sf \
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "$ANDROID_HOME/tools/bin/sdkmanager"
 
-          ln -sf "$SDKMANAGER" "$SDK_ROOT/tools/bin/sdkmanager"
+          echo "$ANDROID_HOME/tools/bin" >> "$GITHUB_PATH"
 
-          echo "$SDK_ROOT/tools/bin" >> "$GITHUB_PATH"
+          test -x "$ANDROID_HOME/tools/bin/sdkmanager"
 
-          echo "SDK Manager version:"
-          "$SDKMANAGER" --version
-
-          echo "NDK directory:"
-          test -d "$SDK_ROOT/ndk/28.2.13676358"
-
-          echo "Android SDK configuration verified."
-
-      # 9. بررسی فایل‌های پروژه
-      - name: Check project files
+      # 9. Update SDK path in Buildozer configuration
+      - name: Configure Buildozer SDK path
         run: |
-          set -e
+          set -eux
 
           test -f buildozer.spec
-          test -f main.py
 
-          echo "Project files found."
+          sed -i \
+            "s|^android.sdk_path[[:space:]]*=.*|android.sdk_path = $ANDROID_HOME|" \
+            buildozer.spec
 
-          echo "Buildozer configuration:"
-          cat buildozer.spec
+          echo "Updated SDK path:"
+          grep "^android.sdk_path" buildozer.spec
 
-      # 10. نصب Buildozer و Cython
-      - name: Install Buildozer
+          grep -q "^android.sdk_path = $ANDROID_HOME$" buildozer.spec
+
+          echo "SDK PATH CONFIGURATION VERIFIED"
+
+      # 10. Verify Android environment
+      - name: Verify Android environment
         run: |
-          set -e
+          set -eux
 
-          python -m pip install --upgrade pip setuptools wheel
+          java -version
+          python --version
 
-          python -m pip install "cython==0.29.34"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
 
-          python -m pip install "buildozer==1.5.0"
+          test -d "$ANDROID_HOME/platforms/android-35"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/zipalign"
+
+          test -d "$ANDROID_HOME/ndk/28.2.13676358"
+
+          cat "$ANDROID_HOME/ndk/28.2.13676358/source.properties"
+
+          echo "ANDROID ENVIRONMENT OK"
+
+      # 11. Verify project files
+      - name: Verify project configuration
+        run: |
+          set -eux
+
+          test -f main.py
+          test -f buildozer.spec
+
+          echo "PROJECT FILES VERIFIED"
+
+      # 12. Install Buildozer
+      - name: Install Buildozer and Cython
+        run: |
+          set -eux
+
+          python -m pip install --upgrade \
+            pip setuptools wheel
+
+          python -m pip install \
+            buildozer==1.5.0 \
+            cython==0.29.34
 
           buildozer --version
+          cython --version
 
-      # 11. ساخت APK
+          python -m pip check
+
+      # 13. Build APK
       - name: Build Android APK
         run: |
-          set -e
+          set -eux
+          set -o pipefail
 
-          buildozer -v android debug
+          echo "STARTING ANDROID BUILD"
 
-      # 12. اعتبارسنجی واقعی APK
-      - name: Validate APK
+          buildozer -v android debug 2>&1 | tee build.log
+
+      # 14. Validate APK
+      - name: Verify APK
+        if: success()
         run: |
-          set -e
+          set -eux
 
-          echo "Searching for generated APK..."
+          mkdir -p verified-apk
 
-          APK="$(find bin -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          APK=$(find bin -maxdepth 1 -type f -name "*.apk" | head -n 1)
 
           if [ -z "$APK" ]; then
-            echo "ERROR: No APK file was generated."
+            echo "ERROR: APK NOT FOUND"
             exit 1
           fi
 
-          echo "APK found: $APK"
-
-          echo "Checking file size..."
-
           test -s "$APK"
 
-          ls -lh "$APK"
+          echo "APK FOUND: $APK"
 
-          echo "Checking ZIP integrity..."
-
+          echo "CHECK ZIP STRUCTURE"
           unzip -t "$APK"
 
-          echo "Checking Android package information..."
+          echo "CHECK ANDROID PACKAGE"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" \
+            dump badging "$APK"
 
-          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          echo "CHECK APK ALIGNMENT"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" \
+            -c -v 4 "$APK"
 
-          test -x "$AAPT"
+          echo "CHECK APK SIGNATURE"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
+            verify --verbose --print-certs "$APK"
 
-          "$AAPT" dump badging "$APK"
+          cp "$APK" verified-apk/
 
-          echo "Checking APK signature..."
+          echo "APK VALIDATION PASSED"
 
-          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-
-          test -x "$APKSIGNER"
-
-          "$APKSIGNER" verify --verbose "$APK"
-
-          echo "APK VALIDATION SUCCESSFUL"
-
-      # 13. انتشار APK برای دانلود
+      # 15. Upload APK
       - name: Upload APK Artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: ARENA-PANEL-ANDROID-APK
-          path: bin/*.apk
+          name: ARENA-PANEL-APK
+          path: verified-apk/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      # 16. Upload diagnostic logs
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARENA-PANEL-BUILD-LOG
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
           
