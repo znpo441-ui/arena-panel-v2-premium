@@ -224,7 +224,7 @@ jobs:
 
           python -m pip check
 
-      # 13. Disable CPython remote debugging, which requires Android API 24+
+      # 13. Disable CPython's remote-debugging extension for Android API 23
       - name: Prepare python-for-android for Android API 23
         run: |
           set -eux
@@ -247,7 +247,10 @@ jobs:
           recipe = Path(sys.argv[1])
           content = recipe.read_text()
           marker = "    configure_args = [\n"
-          option = "        '--without-remote-debug',\n"
+          option = (
+              "        '--without-remote-debug',\n"
+              "        'py_cv_module__remote_debugging=n/a',\n"
+          )
 
           if content.count(marker) != 1:
               raise SystemExit("Could not safely locate Python configure_args")
@@ -260,7 +263,7 @@ jobs:
               raise SystemExit("Failed to disable CPython remote debugging")
           PY
 
-          grep -n -- "--without-remote-debug" "$P4A_RECIPE"
+          grep -nE -- "--without-remote-debug|py_cv_module__remote_debugging" "$P4A_RECIPE"
 
       # 14. Build APK
       - name: Build Android APK
