@@ -6,6 +6,7 @@ package.domain = org.arena
 
 source.dir = .
 source.include_exts = py,json,png,jpg,kv,atlas
+source.exclude_dirs = .buildozer, android-sdk, .git, .github, bin, venv, __pycache__
 
 version = 2.0.0
 
