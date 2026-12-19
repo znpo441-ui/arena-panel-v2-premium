@@ -1,4 +1,3 @@
-
 name: Build ARENA PANEL APK
 
 on:
@@ -225,7 +224,58 @@ jobs:
 
           python -m pip check
 
-      # 13. Build APK
+      # 13. Disable CPython's remote-debugging extension for Android API 23
+      - name: Prepare python-for-android for Android API 23
+        run: |
+          set -eux
+
+          P4A_DIR="$GITHUB_WORKSPACE/.buildozer/android/platform/python-for-android"
+          P4A_RECIPE="$P4A_DIR/pythonforandroid/recipes/python3/__init__.py"
+
+          mkdir -p "$(dirname "$P4A_DIR")"
+
+          git clone \
+            --depth 1 \
+            --branch master \
+            https://github.com/kivy/python-for-android.git \
+            "$P4A_DIR"
+
+          python - "$P4A_RECIPE" <<'PY'
+          from pathlib import Path
+          import sys
+
+          recipe = Path(sys.argv[1])
+          content = recipe.read_text()
+          marker = "    configure_args = [\n"
+          option = (
+              "        '--without-remote-debug',\n"
+              "        'py_cv_module__remote_debugging=n/a',\n"
+          )
+
+          if content.count(marker) != 1:
+              raise SystemExit("Could not safely locate Python configure_args")
+
+          if option not in content:
+              content = content.replace(marker, marker + option, 1)
+              recipe.write_text(content)
+
+          if option not in recipe.read_text():
+              raise SystemExit("Failed to disable CPython remote debugging")
+          PY
+
+          grep -nE -- "--without-remote-debug|py_cv_module__remote_debugging" "$P4A_RECIPE"
+
+      # 14. Keep python-for-android's pip consistent between architectures
+      - name: Pin python-for-android pip
+        run: |
+          set -eux
+
+          printf 'pip==25.3\n' > "$RUNNER_TEMP/pip-constraints.txt"
+          echo "PIP_CONSTRAINT=$RUNNER_TEMP/pip-constraints.txt" >> "$GITHUB_ENV"
+
+          cat "$RUNNER_TEMP/pip-constraints.txt"
+
+      # 15. Build APK
       - name: Build Android APK
         run: |
           set -eux
@@ -235,7 +285,7 @@ jobs:
 
           buildozer -v android debug 2>&1 | tee build.log
 
-      # 14. Validate APK
+      # 16. Validate APK
       - name: Verify APK
         if: success()
         run: |
@@ -253,6 +303,12 @@ jobs:
           test -s "$APK"
 
           echo "APK FOUND: $APK"
+          stat -c "APK SIZE: %s bytes" "$APK"
+
+          if unzip -Z1 "$APK" | grep -Eq '(^|/)android-sdk/'; then
+            echo "ERROR: Android SDK files were included in the APK"
+            exit 1
+          fi
 
           echo "CHECK ZIP STRUCTURE"
           unzip -t "$APK"
@@ -273,7 +329,7 @@ jobs:
 
           echo "APK VALIDATION PASSED"
 
-      # 15. Upload APK
+      # 17. Upload APK
       - name: Upload APK Artifact
         if: success()
         uses: actions/upload-artifact@v4
@@ -283,7 +339,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # 16. Upload diagnostic logs
+      # 18. Upload diagnostic logs
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
@@ -292,4 +348,3 @@ jobs:
           path: build.log
           if-no-files-found: ignore
           retention-days: 7
-          
