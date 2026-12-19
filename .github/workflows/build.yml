@@ -265,7 +265,17 @@ jobs:
 
           grep -nE -- "--without-remote-debug|py_cv_module__remote_debugging" "$P4A_RECIPE"
 
-      # 14. Build APK
+      # 14. Keep python-for-android's pip consistent between architectures
+      - name: Pin python-for-android pip
+        run: |
+          set -eux
+
+          printf 'pip==25.3\n' > "$RUNNER_TEMP/pip-constraints.txt"
+          echo "PIP_CONSTRAINT=$RUNNER_TEMP/pip-constraints.txt" >> "$GITHUB_ENV"
+
+          cat "$RUNNER_TEMP/pip-constraints.txt"
+
+      # 15. Build APK
       - name: Build Android APK
         run: |
           set -eux
@@ -275,7 +285,7 @@ jobs:
 
           buildozer -v android debug 2>&1 | tee build.log
 
-      # 15. Validate APK
+      # 16. Validate APK
       - name: Verify APK
         if: success()
         run: |
@@ -313,7 +323,7 @@ jobs:
 
           echo "APK VALIDATION PASSED"
 
-      # 16. Upload APK
+      # 17. Upload APK
       - name: Upload APK Artifact
         if: success()
         uses: actions/upload-artifact@v4
@@ -323,7 +333,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # 17. Upload diagnostic logs
+      # 18. Upload diagnostic logs
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
