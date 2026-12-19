@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build ARENA PANEL Android APK
     runs-on: ubuntu-22.04
     timeout-minutes: 120
 
@@ -23,19 +23,19 @@ jobs:
 
     steps:
 
-      # 1. Download project source
+      # 1. Checkout source code
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Install Java
-      - name: Setup Java 17
+      # 2. Install Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Install host Python
-      - name: Setup Python 3.11
+      # 3. Install host Python 3.11
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -49,6 +49,8 @@ jobs:
 
           sudo apt-get install -y \
             git \
+            wget \
+            curl \
             zip \
             unzip \
             build-essential \
@@ -67,171 +69,188 @@ jobs:
             cmake \
             libssl-dev
 
-      # 5. Install Android SDK
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      # 6. Install required Android packages
-      - name: Install Android SDK Platform 35 and NDK
+      # 5. Install Android command-line tools directly from Google
+      - name: Install Android Command Line Tools
         run: |
           set -eux
 
-          sdkmanager --sdk_root="$ANDROID_HOME" \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0" \
-            "ndk;28.2.13676358"
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
 
-          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
+          wget -q \
+            "https://dl.google.com/android/repository/commandlinetools-linux-12266719_latest.zip" \
+            -O /tmp/commandlinetools.zip
 
-      # 7. Fix legacy SDK manager path
-      - name: Fix Buildozer SDK manager path
+          mkdir -p /tmp/android-cli
+
+          unzip -q \
+            /tmp/commandlinetools.zip \
+            -d /tmp/android-cli
+
+          test -d /tmp/android-cli/cmdline-tools
+
+          rm -rf "$ANDROID_HOME/cmdline-tools/latest"
+
+          mv \
+            /tmp/android-cli/cmdline-tools \
+            "$ANDROID_HOME/cmdline-tools/latest"
+
+          chmod +x "$ANDROID_HOME/cmdline-tools/latest/bin/"*
+
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+          echo "ANDROID SDK TOOLS INSTALLED"
+
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --version
+
+      # 6. Accept Android SDK licenses
+      - name: Accept Android SDK licenses
         run: |
           set -eux
 
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 
-          if [ ! -x "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found!"
-            find "$ANDROID_HOME/cmdline-tools" -name sdkmanager
-            exit 1
-          fi
+          yes | "$SDKMANAGER" \
+            --sdk_root="$ANDROID_HOME" \
+            --licenses
+
+          echo "ANDROID SDK LICENSES ACCEPTED"
+
+      # 7. Install required SDK and NDK
+      - name: Install Android SDK packages
+        run: |
+          set -eux
+
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          "$SDKMANAGER" \
+            --sdk_root="$ANDROID_HOME" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;28.2.13676358"
+
+          echo "ANDROID PACKAGES INSTALLED"
+
+      # 8. Create legacy sdkmanager compatibility path
+      - name: Fix Buildozer SDK manager path
+        run: |
+          set -eux
 
           mkdir -p "$ANDROID_HOME/tools/bin"
 
           ln -sf \
-            "$SDKMANAGER" \
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "$ANDROID_HOME/tools/bin/sdkmanager"
 
           test -x "$ANDROID_HOME/tools/bin/sdkmanager"
 
-          echo "SDK manager path successfully verified."
+          echo "LEGACY SDKMANAGER PATH VERIFIED"
 
-      # 8. Verify Android environment
-      - name: Verify Java Python SDK and NDK
+      # 9. Verify environment
+      - name: Verify Android environment
         run: |
           set -eux
 
-          echo "JAVA:"
+          echo "JAVA VERSION"
           java -version
 
-          echo "PYTHON:"
+          echo "PYTHON VERSION"
           python --version
 
-          echo "ANDROID SDK:"
+          echo "SDK MANAGER VERSION"
           sdkmanager --version
 
-          echo "ANDROID PLATFORM:"
+          echo "CHECK ANDROID PLATFORM"
           test -d "$ANDROID_HOME/platforms/android-35"
 
-          echo "ANDROID BUILD TOOLS:"
+          echo "CHECK BUILD TOOLS"
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt"
 
-          echo "ANDROID NDK:"
+          echo "CHECK NDK"
           test -d "$ANDROID_HOME/ndk/28.2.13676358"
 
           cat "$ANDROID_HOME/ndk/28.2.13676358/source.properties"
 
-          echo "ENVIRONMENT CHECK PASSED"
+          echo "ANDROID ENVIRONMENT OK"
 
-      # 9. Verify project configuration
-      - name: Verify project files
+      # 10. Verify project files
+      - name: Verify project configuration
         run: |
           set -eux
 
           test -f buildozer.spec
           test -f main.py
 
-          echo "Buildozer configuration:"
-          cat buildozer.spec
+          echo "PROJECT FILES VERIFIED"
 
-      # 10. Install Buildozer and Cython
-      - name: Install Buildozer
+      # 11. Install Buildozer
+      - name: Install Buildozer and Cython
         run: |
           set -eux
 
-          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install --upgrade \
+            pip setuptools wheel
 
           python -m pip install \
             buildozer==1.5.0 \
             cython==0.29.34
 
-          echo "BUILDOZER VERSION:"
           buildozer --version
-
-          echo "CYTHON VERSION:"
           cython --version
 
           python -m pip check
 
-      # 11. Clean previous build output
-      - name: Clean previous Android build
-        run: |
-          set -eux
-
-          buildozer android clean
-
-      # 12. Build APK and preserve complete logs
+      # 12. Build Android APK
       - name: Build Android APK
         run: |
+          set -eux
           set -o pipefail
 
-          echo "Starting Android APK build..."
+          echo "STARTING ANDROID BUILD"
 
-          if ! buildozer -v android debug 2>&1 | tee build.log; then
-            echo ""
-            echo "======================================"
-            echo "ANDROID BUILD FAILED"
-            echo "LAST 200 LINES OF BUILD LOG"
-            echo "======================================"
+          buildozer -v android debug 2>&1 | tee build.log
 
-            tail -n 200 build.log
-
-            exit 1
-          fi
-
-          echo "BUILD COMMAND COMPLETED"
-
-      # 13. Verify APK integrity and signature
+      # 13. Validate APK
       - name: Verify APK
         if: success()
         run: |
           set -eux
 
+          mkdir -p verified-apk
+
           APK=$(find bin -maxdepth 1 -type f -name "*.apk" | head -n 1)
 
           if [ -z "$APK" ]; then
-            echo "ERROR: APK file was not generated."
+            echo "ERROR: APK NOT FOUND"
             exit 1
           fi
 
           test -s "$APK"
 
-          echo "APK FILE: $APK"
+          echo "APK FOUND: $APK"
 
-          # Verify ZIP structure
+          echo "CHECK ZIP STRUCTURE"
           unzip -t "$APK"
 
-          # Verify Android package metadata
+          echo "CHECK ANDROID PACKAGE"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" \
             dump badging "$APK"
 
-          # Verify APK alignment
+          echo "CHECK APK ALIGNMENT"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" \
             -c -v 4 "$APK"
 
-          # Verify APK signature
+          echo "CHECK APK SIGNATURE"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
             verify --verbose --print-certs "$APK"
-
-          mkdir -p verified-apk
 
           cp "$APK" verified-apk/
 
           echo "APK VALIDATION PASSED"
 
       # 14. Upload APK
-      - name: Upload installable APK
+      - name: Upload APK Artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
@@ -240,8 +259,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # 15. Upload diagnostic logs even on failure
-      - name: Upload build diagnostics
+      # 15. Upload diagnostic logs
+      - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
